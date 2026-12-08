@@ -1,12 +1,12 @@
-# UniRide — déploiement Docker
+# UniRide - déploiement Docker
 
 Ce dépôt regroupe les fichiers Docker Compose et les scripts SQL utilisés pour lancer les différents services de UniRide.
 
 UniRide est une application de covoiturage destinée aux étudiants. Le frontend, le backend et l'infrastructure de déploiement sont répartis dans trois dépôts :
 
-- [UniRide-SApp](https://github.com/nayren23/UniRide-SApp) — interface Angular ;
-- [UniRide-SME](https://github.com/nayren23/UniRide-SME) — API Flask ;
-- `UniRide-DEPLOYMENT` — orchestration des services et initialisation de PostgreSQL.
+- [UniRide-SApp](https://github.com/nayren23/UniRide-SApp) - interface Angular ;
+- [UniRide-SME](https://github.com/nayren23/UniRide-SME) - API Flask ;
+- `UniRide-DEPLOYMENT` - orchestration des services et initialisation de PostgreSQL.
 
 ## Services
 
