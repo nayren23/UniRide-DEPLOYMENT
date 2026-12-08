@@ -1,66 +1,103 @@
-# UniRide-DEPLOYMENT
-Déployez UniRide facilement avec Docker ! Ce repository contient des instructions détaillées pour la configuration et le lancement de UniRide.
+# UniRide — déploiement Docker
 
-[![forthebadge](https://forthebadge.com/images/badges/built-with-love.svg)](http://forthebadge.com)
-[![forthebadge](https://forthebadge.com/images/badges/docker-container.svg)](http://forthebadge.com)  [![forthebadge](https://forthebadge.com/images/badges/built-by-developers.svg)](http://forthebadge.com)
+Ce dépôt regroupe les fichiers Docker Compose et les scripts SQL utilisés pour lancer les différents services de UniRide.
 
+UniRide est une application de covoiturage destinée aux étudiants. Le frontend, le backend et l'infrastructure de déploiement sont répartis dans trois dépôts :
 
-## Description
+- [UniRide-SApp](https://github.com/nayren23/UniRide-SApp) — interface Angular ;
+- [UniRide-SME](https://github.com/nayren23/UniRide-SME) — API Flask ;
+- `UniRide-DEPLOYMENT` — orchestration des services et initialisation de PostgreSQL.
 
-UniRide-DEPLOYMENT vous guide étape par étape pour déployer UniRide, une solution de covoiturage dédiée aux étudiants. 
-Simplifiez vos trajets vers l'université avec UniRide, rendant vos déplacements plus simples, économiques et conviviaux.
+## Services
 
-## Pré-requis
+Le fichier `docker-compose.yml` déclare les services suivants :
 
-- Assurez-vous d'avoir Docker et Docker Compose installés sur votre système. 
-  - Vous pouvez les télécharger depuis le [site officiel de Docker](https://www.docker.com/get-started). Si vous êtes nouveau dans l'utilisation de Docker, consultez la [documentation d'installation de Docker](https://docs.docker.com/get-docker/).
+| Service | Rôle | Port publié dans la configuration actuelle |
+|---|---|---:|
+| `uniride_frontend` | Interface web Angular | `4200` |
+| `uniride_backend` | API Flask | `5050` |
+| `uniride_redis` | Cache et file de tâches | `6379` |
+| `uniride_db` | Base PostgreSQL | Pas de port hôte déclaré |
+| `uniride_pgadmin` | Interface d'administration PostgreSQL | `80` |
 
+Le Compose actuel utilise des images déjà publiées pour le frontend et le backend. Il ne contient pas de section `build` : `docker compose up --build` ne construit donc pas ces deux images à partir des dépôts sources.
 
-## Installation et Configuration
-1. Clonez ce dépôt.
-2. Ouvrez le projet dans votre éditeur de texte préféré.
-3. Ajoutez vos certificats dans le dossier `/certs` à la racine.
-4. Modifiez le fichier `uniride-backend-template.env` avec vos variables d'environnement.
-5. Modifiez le fichier `uniride-frontend-template.env` avec vos variables d'environnement.
-6. Modifiez le fichier `uniride-db-template.env` si vous utilisez un service de base de données.
-7. Modifiez le fichier `uniride-pgadmin-template.env` si vous souhaitez avoir une interface web pour voir vos données.
-8. Supprimez le fichier `.gitkeep` du répertoire `postgres-data`.
-9. Ouvrez un terminal et placez-vous au niveau du dossier cloné.
-10. Tapez la commande : `docker-compose up --build`.
-11. Une fois le déploiement terminé, vous pouvez accéder aux services UniRide via vos navigateurs préférés.
-12. Maintenant, UniRide est opérationnel, simplifiant vos déplacements universitaires. Profitez d'une expérience de covoiturage plus simple, économique et conviviale !
-13. Si vous utilisez des certificats auto-signés (<span style="color:red">!!! EN LOCAL UNIQUEMENT !!!</span>), autorisez l'accès au site "non protégé" dans votre navigateur en ouvrant la console de développement et en cliquant sur l'URL du backend.
+## Prérequis
 
+- Docker Engine
+- Le plugin Docker Compose
+- Les fichiers de configuration d'environnement attendus par `docker-compose.yml`
+- Les certificats TLS requis par les conteneurs
 
-## Explications des Services
+## Préparer l'environnement
 
-- **`uniride_frontend`**: Récupère et lance le frontend de UniRide.
-- **`uniride_backend`**: Récupère et lance le backend de UniRide.
-- **`uniride_redis`**: Utilisé pour la mise en cache de UniRide.
-- **`uniride_db`**: Gestion du stockage et des données de l'application.
-- **`uniride_pgadmin`**: Permet la visualisation et la gestion des données de UniRide.
+Le fichier Compose référence actuellement des fichiers sous `env/`, notamment :
 
+- `env/uniride-backend-template.env`
+- `env/uniride-db-template.env`
+- `env/uniride-pgadmin-template.env`
 
-## Explications des Dossiers et Fichiers
+Ils contiennent les paramètres nécessaires au backend, à PostgreSQL et à pgAdmin. Remplacez les valeurs d'exemple par celles de votre environnement avant le lancement. Utilisez des secrets dédiés à cet environnement et ne commitez jamais de véritables mots de passe, clés API, secrets JWT ou clés privées dans un dépôt public.
 
-1. **Dossier `certs`**: Contient les certificats utilisés par les parties backend et frontend d'UniRide.
-2. **Dossier `documents`**: Stocke tous les documents fournis par les utilisateurs d'UniRide.
-3. **Dossier `postgres-data` **: Sauvegarde votre base de données localement même si votre docker redémarre.
-4. **Fichier `schema_uniride.sql`**: Crée la base de données UniRide en définissant la structure et les relations entre les tables.
-5. **Fichier `insertion_uniride.sql`**: Gère l'insertion initiale des données dans la base de données UniRide.
+Le dossier `certs/` doit contenir les certificats attendus par les conteneurs. Les clés privées doivent rester locales et ne pas être versionnées.
 
+## Lancer les services
 
-Ces dossiers et fichiers jouent des rôles spécifiques dans le fonctionnement et la gestion des données d'UniRide, contribuant ainsi à la robustesse et à la performance de l'application.
+Depuis la racine du dépôt :
 
-## Auteur
+```bash
+docker compose pull
+docker compose up -d
+docker compose ps
+```
 
-- [CHOUCHANE Rayan / Nayren23](https://github.com/Nayren23)
-- [HAMIDI Yassine / TheFanaticV2](https://github.com/TheFanaticV2)
-- [BOUAZIZ Ayoub / Ayoub-Bouaziz](https://github.com/Ayoub-Bouaziz)
-- [YANG Steven / G8LD](https://github.com/G8LD)
-- [FAURE Grégoire / Pawpawzz](https://github.com/Pawpawzz)
+Pour suivre les journaux :
 
+```bash
+docker compose logs -f
+```
+
+Pour arrêter les conteneurs :
+
+```bash
+docker compose down
+```
+
+Les images référencées dans le Compose doivent être disponibles dans le registre configuré. Si vous modifiez les sources du frontend ou du backend, construisez et publiez les images correspondantes avant de relancer cette configuration.
+
+## Base de données et fichiers persistants
+
+Le dossier `db-script/` contient :
+
+- `schema_uniride.sql` : création de la structure PostgreSQL ;
+- `insertion_uniride.sql` : insertion des données initiales.
+
+Ces scripts sont montés dans le répertoire d'initialisation de l'image PostgreSQL. Ils sont exécutés lors de l'initialisation d'un répertoire de données PostgreSQL vide ; ils ne réinitialisent pas automatiquement une base déjà créée.
+
+Les volumes montés par la configuration actuelle conservent notamment :
+
+- `postgres-data/` : données PostgreSQL ;
+- `documents/` : documents téléversés par les utilisateurs ;
+- `certs/` : certificats utilisés par les services.
+
+## Points à revoir avant une exposition sur Internet
+
+Cette configuration est une base de lancement pour le projet ; elle ne doit pas être publiée telle quelle sur un VPS accessible depuis Internet sans revue préalable.
+
+En particulier :
+
+- Redis est publié sur le port hôte `6379` dans le Compose actuel ; ce port ne devrait pas être ouvert publiquement.
+- pgAdmin est publié sur le port `80` ; son accès doit être restreint et protégé.
+- les valeurs d'environnement doivent être externalisées et remplacées par des secrets propres au serveur ;
+- les certificats, les règles réseau, les sauvegardes et la restauration des données doivent être configurés pour l'environnement cible ;
+- les documents téléversés doivent être pris en compte dans toute procédure de remise à zéro, pas seulement la base PostgreSQL.
+
+Pour une démonstration publique, utiliser exclusivement des comptes, trajets et documents fictifs. Une remise à zéro complète doit traiter la base, les documents stockés et les données temporaires dans Redis.
+
+## Équipe
+
+Projet réalisé avec Yassine Hamidi, Ayoub Bouaziz, Steven Yang et Grégoire Faure.
 
 ## Licence
 
-Ce projet est sous licence `GNU General Public License v3.0`. Consultez le fichier `LICENSE.md` pour plus de détails.
+Consulter le fichier `LICENSE` de ce dépôt pour les conditions de réutilisation.
