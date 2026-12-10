@@ -1,54 +1,136 @@
-# UniRide - déploiement Docker
+# UniRide — Déploiement Docker
 
-Ce dépôt regroupe la configuration Docker Compose et les scripts SQL utilisés pour lancer les services de UniRide.
+Ce dépôt contient la configuration Docker Compose et les scripts SQL nécessaires au déploiement de l'application **UniRide**, une plateforme de covoiturage destinée aux étudiants.
 
-UniRide est une application de covoiturage destinée aux étudiants. Le frontend, le backend et l'infrastructure de déploiement sont répartis dans trois dépôts :
+Le projet est organisé en trois dépôts :
 
-- [UniRide-SApp](https://github.com/nayren23/UniRide-SApp) - interface Angular ;
-- [UniRide-SME](https://github.com/nayren23/UniRide-SME) - API Flask ;
-- `UniRide-DEPLOYMENT` - orchestration des services et initialisation de PostgreSQL.
+- [UniRide-SApp](https://github.com/nayren23/UniRide-SApp) : interface utilisateur Angular.
+- [UniRide-SME](https://github.com/nayren23/UniRide-SME) : API backend Flask.
+- **UniRide-DEPLOYMENT** : orchestration des services, configuration de l'environnement et initialisation de PostgreSQL.
 
-## Services
+## Architecture
 
-Le fichier `docker-compose.yml` déclare les services suivants :
+La stack repose sur quatre services orchestrés avec Docker Compose.
 
-| Service | Rôle | Port publié dans la configuration actuelle |
-|---|---|---:|
-| `uniride_frontend` | Interface web Angular | `4200` |
-| `uniride_backend` | API Flask | `5050` |
-| `uniride_redis` | Cache et file de tâches | `6379` |
-| `uniride_db` | Base PostgreSQL | Pas de port hôte déclaré |
-| `uniride_pgadmin` | Interface d'administration PostgreSQL | `80` |
+| Service | Rôle | Publication sur l'hôte |
+|---|---|---|
+| `uniride_frontend` | Interface Angular | `127.0.0.1:4200` |
+| `uniride_backend` | API Flask | `127.0.0.1:5050` |
+| `uniride_redis` | Cache et file de tâches | Aucune |
+| `uniride_db` | Base de données PostgreSQL | Aucune |
 
-Le Compose utilise des images déjà publiées pour le frontend et le backend. Il ne contient pas de section `build` : `docker compose up --build` ne construit donc pas ces images à partir des dépôts sources.
+### Réseau Docker
+
+Deux réseaux isolent les communications entre les services :
+
+- `frontend` : réseau bridge reliant le frontend et le backend.
+- `backend` : réseau bridge interne reliant le backend, PostgreSQL et Redis.
+
+Le backend est connecté aux deux réseaux afin de communiquer avec les services de données tout en conservant son accès sortant aux services externes (SMTP, Google Maps, etc.).
+
+PostgreSQL et Redis ne publient aucun port sur l'hôte. Ils sont uniquement accessibles depuis les conteneurs autorisés sur le réseau interne.
+
+Les ports du frontend et du backend sont liés à `127.0.0.1`, plutôt qu'à toutes les interfaces réseau, afin de limiter leur exposition directe.
+
+Pour un déploiement public, un reverse proxy devra gérer les accès externes, les noms de domaine et le TLS.
+
+## Images Docker
+
+Les images d'infrastructure utilisent des versions explicites :
+
+- PostgreSQL : `postgres:16.16-alpine3.25`.
+- Redis : `redis:7.4.11-bookworm`.
+
+Les images applicatives utilisent actuellement les tags :
+
+- `uniride1/uniride_front:latest`.
+- `uniride1/uniride_back:latest`.
+
+Ces tags sont conservés car les workflows CI/CD des dépôts applicatifs ne publient actuellement que cette référence. Une évolution de ces workflows devra permettre de publier des tags immuables ou versionnés avant de les épingler dans Compose.
 
 ## Prérequis
 
-- Docker Engine ;
-- le plugin Docker Compose ;
-- les fichiers d'environnement locaux décrits ci-dessous ;
-- les certificats TLS attendus par les conteneurs.
+- Docker Engine.
+- Docker Compose v2.
+- OpenSSL pour générer les certificats de développement.
+- Les fichiers d'environnement locaux.
+- Les répertoires nécessaires aux données persistantes et aux documents.
 
-## Préparer l'environnement
+## Préparation de l'environnement
 
-Les fichiers versionnés dans `env/` sont des exemples sans secrets. Créez les fichiers locaux utilisés par Compose :
+### 1. Créer les fichiers de configuration locaux
+
+Les fichiers versionnés dans `env/` sont des modèles sans secrets.
+
+Copier les exemples :
 
 ```bash
 cp env/uniride-backend.env.example env/uniride-backend.env
 cp env/uniride-db.env.example env/uniride-db.env
-cp env/uniride-pgadmin.env.example env/uniride-pgadmin.env
 ```
 
-Renseignez ensuite les valeurs propres à votre environnement, notamment les secrets Flask/JWT, les identifiants SMTP, les paramètres PostgreSQL et le mot de passe pgAdmin. `DB_PWD` dans le fichier backend doit être identique à `POSTGRES_PASSWORD` dans le fichier PostgreSQL.
+Renseigner les valeurs adaptées à l'environnement de déploiement.
 
-Les fichiers `*.env` locaux sont ignorés par Git ; seuls les fichiers `*.env.example` doivent être versionnés. Ne commitez jamais de mots de passe, clés API privées, secrets JWT ou autres secrets d'environnement.
+Les principales configurations concernent :
 
-Le backend lit également des paramètres numériques obligatoires (durées JWT, durée de validité des liens e-mail, taille maximale des fichiers, paramètres de trajet et de cache). Ils sont listés dans l'exemple backend : ne supprimez pas ces variables sans adapter le code Flask.
+- les secrets Flask et JWT ;
+- les paramètres SMTP ;
+- la clé API Google Maps ;
+- les paramètres PostgreSQL ;
+- les paramètres Redis ;
+- les paramètres de fichiers téléversés et de calcul des trajets.
 
-Créez les répertoires persistants et les emplacements de documents attendus :
+**Important :** `DB_PWD` dans le fichier backend doit correspondre exactement à `POSTGRES_PASSWORD` dans le fichier PostgreSQL.
+
+Pour l'image backend actuellement utilisée, renseigner `FLASK_DEBUG=False` dans `env/uniride-backend.env`. Une valeur vide peut empêcher le démarrage du serveur.
+
+Les fichiers locaux `*.env` sont ignorés par Git. Seuls les fichiers `*.env.example` doivent être versionnés.
+
+Ne jamais committer de mots de passe, clés API, clés privées ou secrets JWT.
+
+### 2. Générer les certificats de développement
+
+Le frontend Angular et le backend Flask utilisent HTTPS dans leur configuration actuelle.
+
+Pour un environnement local de test, générer un certificat autosigné :
 
 ```bash
-mkdir -p certs postgres-data \
+mkdir -p certs
+umask 077
+
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout certs/flask-selfsigned.key \
+  -out certs/flask-selfsigned.crt \
+  -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+
+chmod 600 certs/flask-selfsigned.key
+chmod 644 certs/flask-selfsigned.crt
+```
+
+Les fichiers attendus sont :
+
+```text
+certs/
+├── flask-selfsigned.crt
+└── flask-selfsigned.key
+```
+
+Les certificats sont montés en lecture seule dans les conteneurs :
+
+- backend : `/usr/src/app/uniride_sme/certs/` ;
+- frontend : `/app/src/app/certs/`.
+
+Le backend utilise les chemins définis par `CERTIFICATE_CRT_FOLDER` et `CERTIFICATE_KEY_FOLDER` dans son fichier d'environnement.
+
+Ces certificats autosignés sont réservés au développement et aux tests. Ils doivent être remplacés par des certificats adaptés avant une exposition publique.
+
+### 3. Préparer les répertoires persistants
+
+Créer les répertoires nécessaires :
+
+```bash
+mkdir -p postgres-data \
   documents/profile-pictures \
   documents/licenses \
   documents/id-cards \
@@ -56,69 +138,140 @@ mkdir -p certs postgres-data \
   documents/insurance
 ```
 
-Placez les certificats dans `certs/` avec les noms référencés par `CERTIFICATE_CRT_FOLDER` et `CERTIFICATE_KEY_FOLDER`. Les clés privées doivent rester locales et ne pas être versionnées.
+La configuration PostgreSQL utilise le sous-répertoire suivant comme répertoire de données :
 
-### Configuration du frontend
+```text
+/var/lib/postgresql/data/pgdata
+```
 
-Le frontend Angular de l'image publiée embarque sa configuration dans le bundle compilé. Le fichier `env/uniride-frontend-template.env` n'était référencé ni par Compose ni par le code Angular au runtime ; il a donc été retiré pour ne pas laisser penser qu'il configure le conteneur. Modifier `BACK_URL`, `FRONT_URL` ou la clé Google Maps nécessite actuellement de reconstruire l'image frontend avec la configuration adaptée. Une injection de configuration au démarrage du conteneur demanderait une évolution séparée du frontend.
+Le dossier local `postgres-data/` est monté dans `/var/lib/postgresql/data`. PostgreSQL initialise ainsi son cluster dans le sous-répertoire `pgdata`, sans être gêné par les fichiers présents à la racine du point de montage.
 
-## Vérifier et démarrer
+Les volumes et répertoires locaux ne doivent pas être supprimés lors d'un simple redémarrage de la stack.
 
-Depuis la racine du dépôt, après avoir créé les fichiers locaux et renseigné les valeurs :
+## Démarrage de la stack
+
+Après avoir préparé les fichiers d'environnement, les certificats et les répertoires :
+
+### 1. Valider la configuration Compose
 
 ```bash
 docker compose config --quiet
+```
+
+### 2. Récupérer les images
+
+```bash
 docker compose pull
+```
+
+### 3. Démarrer les services
+
+```bash
 docker compose up -d
+```
+
+### 4. Vérifier leur état
+
+```bash
 docker compose ps
 ```
 
-Pour suivre les journaux :
+Les quatre services principaux disposent de healthchecks.
+
+- PostgreSQL utilise `pg_isready`.
+- Redis utilise `redis-cli ping`.
+- Le backend vérifie que son port TCP est accessible.
+- Le frontend vérifie que son serveur HTTPS répond.
+
+Les dépendances Compose attendent que les services nécessaires soient déclarés `healthy` avant de démarrer les services dépendants.
+
+Ces healthchecks vérifient la disponibilité technique des processus et services. Ils ne constituent pas une validation complète du fonctionnement métier de l'application.
+
+### 5. Consulter les journaux
 
 ```bash
 docker compose logs -f
 ```
 
-Pour arrêter les conteneurs sans supprimer les données persistantes :
+Pour un service particulier :
+
+```bash
+docker compose logs -f uniride_backend
+```
+
+## Vérifications fonctionnelles
+
+Après le démarrage, quelques vérifications HTTP permettent de contrôler la disponibilité des applications.
+
+Frontend :
+
+```bash
+curl -k -I https://127.0.0.1:4200/
+```
+
+Backend :
+
+```bash
+curl -k https://127.0.0.1:5050/about/conditions
+```
+
+```bash
+curl -k https://127.0.0.1:5050/about/privacy
+```
+
+Le point d'entrée `/` du backend ne constitue pas une route de santé applicative. Un `404` sur cette URL ne signifie donc pas nécessairement que l'API est indisponible.
+
+## Initialisation et persistance PostgreSQL
+
+Le dossier `db-script/` contient les scripts SQL utilisés lors de l'initialisation de la base :
+
+- `schema_uniride.sql` : création du schéma et des objets PostgreSQL.
+- `insertion_uniride.sql` : insertion des données initiales.
+
+Ils sont montés dans `/docker-entrypoint-initdb.d/` et exécutés lors de l'initialisation d'un répertoire de données PostgreSQL vide.
+
+Ces scripts ne sont pas rejoués automatiquement lorsque le cluster existe déjà.
+
+Les données sont conservées dans les répertoires suivants :
+
+| Répertoire | Contenu |
+|---|---|
+| `postgres-data/` | Cluster PostgreSQL |
+| `documents/` | Documents téléversés |
+| `certs/` | Certificats utilisés par les applications |
+
+Redis ne dispose pas actuellement de volume de persistance dédié. Ses données de cache et de file de tâches sont donc considérées comme temporaires.
+
+Les données persistantes et les éléments sensibles sont ignorés par Git afin d'éviter leur publication accidentelle.
+
+## Arrêt de la stack
+
+Arrêter les services sans supprimer les données persistantes :
 
 ```bash
 docker compose down
 ```
 
-Les images référencées dans le Compose doivent être disponibles dans le registre configuré. Si vous modifiez les sources du frontend ou du backend, construisez et publiez les images correspondantes avant de relancer cette configuration.
+**Attention :** ne pas utiliser `docker compose down -v` lorsque les données doivent être conservées.
 
-## Base de données et données persistantes
+Une remise à zéro complète d'un environnement de démonstration doit traiter séparément les données PostgreSQL, les documents téléversés et les données temporaires de Redis.
 
-Le dossier `db-script/` contient :
+## Limites avant une mise en production
 
-- `schema_uniride.sql` : création de la structure PostgreSQL ;
-- `insertion_uniride.sql` : insertion des données initiales.
+La configuration actuelle permet de démarrer et de tester les services dans un environnement Docker. Elle ne constitue pas encore une architecture prête pour une exposition publique en production.
 
-Ces scripts sont exécutés par l'image PostgreSQL lors de l'initialisation d'un répertoire de données vide. Ils ne réinitialisent pas automatiquement une base déjà créée.
+Les évolutions suivantes restent nécessaires :
 
-Les répertoires locaux conservés entre les redémarrages sont :
+- Mettre en place un reverse proxy avec des certificats TLS adaptés.
+- Remplacer les certificats autosignés et les URL locales.
+- Adapter la configuration Angular et les règles CORS du backend aux véritables domaines de déploiement.
+- Remplacer le serveur de développement Angular (`ng serve`) et le serveur intégré Flask par des serveurs adaptés à la production.
+- Faire évoluer les workflows CI/CD pour publier des images applicatives versionnées et immuables.
+- Mettre en place une stratégie de sauvegarde et de restauration PostgreSQL.
+- Prévoir la supervision, la gestion des journaux et le suivi de disponibilité.
+- Utiliser des comptes, trajets et documents fictifs pour les démonstrations publiques.
 
-- `postgres-data/` : données PostgreSQL ;
-- `documents/` : documents téléversés ;
-- `certs/` : certificats utilisés par les services.
-
-Ils sont ignorés par Git afin d'éviter de versionner des données utilisateurs ou des éléments sensibles.
-
-## Points à revoir avant une exposition sur Internet
-
-Cette configuration constitue une base de lancement pour le projet ; elle ne doit pas être exposée telle quelle sur un VPS accessible depuis Internet sans revue préalable.
-
-En particulier :
-
-- Redis est publié sur le port hôte `6379` ; ce port ne devrait pas être ouvert publiquement ;
-- pgAdmin est publié sur le port `80` ; son accès doit être restreint et protégé ;
-- les certificats, les règles réseau, les sauvegardes et la restauration doivent être configurés pour l'environnement cible ;
-- les valeurs de démonstration doivent être remplacées et les secrets gérés hors du dépôt ;
-- les documents téléversés doivent être protégés et inclus dans toute procédure de sauvegarde ou de remise à zéro.
-
-Pour une démonstration publique, utiliser exclusivement des comptes, trajets et documents fictifs. Une remise à zéro complète doit traiter la base PostgreSQL, les fichiers de `documents/` et les données temporaires de Redis, pas uniquement la base.
-
-Le Dockerfile backend actuel transforme encore certaines variables de configuration en `ENV` pendant le build de l'image. Le fichier runtime local les fournit désormais aussi, mais cette duplication devra être supprimée lors d'une évolution séparée du dépôt backend pour éviter de dépendre de paramètres intégrés à l'image.
+L'exposition réseau doit rester maîtrisée : PostgreSQL et Redis ne doivent pas être publiés directement sur Internet.
 
 ## Équipe
 
@@ -126,4 +279,4 @@ Projet réalisé avec Yassine Hamidi, Ayoub Bouaziz, Steven Yang et Grégoire Fa
 
 ## Licence
 
-Consulter le fichier `LICENSE` de ce dépôt pour les conditions de réutilisation.
+Consulter le fichier `LICENSE` de ce dépôt pour connaître les conditions de réutilisation.
