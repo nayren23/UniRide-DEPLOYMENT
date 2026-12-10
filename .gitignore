@@ -1,2 +1,12 @@
-certs/*.crt
-certs/*.key
+# Local runtime environment files (keep *.env.example tracked)
+/env/uniride-backend.env
+/env/uniride-db.env
+/env/uniride-pgadmin.env
+
+# Persistent application and database data
+/documents/
+/postgres-data/
+
+# TLS certificate material
+/certs/*.crt
+/certs/*.key
