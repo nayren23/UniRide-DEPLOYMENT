@@ -1,6 +1,4 @@
 #Developpement docker-compose file by Uniride
-version: '3.8'
-
 services:
 
 #This container is used to get the frontend
@@ -29,8 +27,8 @@ services:
       - uniride_db
     ports:
       - "5050:5050"
-    env_file: #This file contains the environment variables, cause the image is not built with them
-      - ./env/uniride-backend-template.env
+    env_file:
+      - ./env/uniride-backend.env
 
 #This container is used to add cache to the backend
   uniride_redis:
@@ -46,7 +44,7 @@ services:
     image: postgres
     restart: always
     env_file:
-      - ./env/uniride-db-template.env
+      - ./env/uniride-db.env
     volumes:
       - "./db-script/schema_uniride.sql:/docker-entrypoint-initdb.d/script.sql" #init script
       - "./db-script/insertion_uniride.sql:/docker-entrypoint-initdb.d/zscript.sql" #insert default data
@@ -62,7 +60,7 @@ services:
     depends_on:
       - uniride_db
     env_file:
-      - ./env/uniride-pgadmin-template.env
+      - ./env/uniride-pgadmin.env
 
 x-environment:
   COMPOSE_PROJECT_NAME: uniride
